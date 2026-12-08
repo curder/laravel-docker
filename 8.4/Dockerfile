@@ -1,4 +1,4 @@
-FROM php:8.4.28-alpine
+FROM php:8.4.29RC1-alpine
 # Add docker-php-extension-installer script
 ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 
