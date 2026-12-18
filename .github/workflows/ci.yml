@@ -1,7 +1,8 @@
 name: Verify
 
-# PR 门禁：版本一致性 + Dockerfile 静态检查 + 镜像冒烟。
-# 分支保护只要求 `verify` 这一个聚合 check，矩阵内部增删版本都不会影响保护规则。
+# PR gate: version consistency + Dockerfile lint + image smoke tests.
+# Branch protection only requires the aggregate `verify` check, so matrix
+# changes cannot break protection.
 
 on:
   pull_request:
@@ -22,10 +23,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
-          # commit subject 门禁要对比 base…head，浅克隆会让该范围为空；
-          # 仓库很小，直接全量拉取。
+          # The commit-subject gate diffs base...head; shallow clones make that
+          # range empty. The repo is small, so fetch full history.
           fetch-depth: 0
-          # 本 job 不推送，无需把 token 写进 git config
+          # This job never pushes; no need to persist the token in git config.
           persist-credentials: false
 
       - name: Set up Node.js
@@ -33,7 +34,7 @@ jobs:
         with:
           node-version: 22
 
-      # 离线校验：versions.json / 每个 Dockerfile 的 FROM / README 表格行是否一致
+      # Offline check: versions.json, Dockerfile FROM lines and README rows agree.
       - name: Check version consistency
         run: yarn sync:check
 
@@ -51,8 +52,7 @@ jobs:
           yarn install --frozen-lockfile
           yarn lint:md
 
-      # gitlab/ 下的示例不被其他任何检查覆盖：它们既不是 Dockerfile，也不在
-      # GitHub Actions 的运行路径上，很容易随生态演进悄悄写成过时写法。
+      # gitlab/ examples have no other check; lint their YAML here.
       - name: Lint YAML
         run: |
           set -euo pipefail
@@ -62,8 +62,8 @@ jobs:
 
       # Commit subjects and PR titles must stay English: release tooling and CI
       # logs assume ASCII, and mixed scripts make the log hard to scan.
-      # PR title 也要查：本仓库用 squash 合并，落地后的 subject 就是 PR 标题。
-      # push 到 master 也要查，否则直接推送 / 机器人推送能绕过门禁。
+      # Also check PR titles: squash merges reuse them as the commit subject.
+      # Also check pushes to master: bots or direct pushes bypass pull_request.
       - name: Lint commit subject language
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -77,18 +77,15 @@ jobs:
           cjk='/[\x{2e80}-\x{9fff}\x{ff00}-\x{ffef}]/'
           failed=0
 
-          # 40 个 0 表示新分支，无法确定可比较范围
+          # 40 zeros means a new branch; no comparable range.
           null_sha=0000000000000000000000000000000000000000
 
           if [ "$EVENT_NAME" = 'pull_request' ]; then
-            # 只看本 PR 新增的 commit，不回看历史
             range="${BASE_SHA}..${HEAD_SHA}"
           elif [ -n "${BEFORE_SHA:-}" ] \
             && [ "$BEFORE_SHA" != "$null_sha" ]; then
-            # push：只看本次推送引入的 commit（squash 后的 subject 也在这里）
             range="${BEFORE_SHA}..${AFTER_SHA}"
           else
-            # 新建分支 / 无 before 的推送，无法确定范围，跳过
             echo 'no comparable range; skipping'
             exit 0
           fi
@@ -116,7 +113,7 @@ jobs:
           echo "✅ commit subject / PR 标题均为 ASCII"
 
   smoke:
-    # 显式命名：矩阵新增键（如 autotools）时不会改变 check 名。
+    # Explicit name keeps the check name stable when matrix keys change.
     name: smoke (${{ matrix.php }}, ${{ matrix.dir }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -139,13 +136,11 @@ jobs:
             autotools: true
             pcov: true
             pint: true
-          # eol/8.2 未带 autotools / pcov，标记缺省，断言会自动跳过。
+          # eol/8.2 lacks autotools and pcov, so those checks are skipped.
           - php: '8.2'
             dir: 'eol/8.2'
             pint: true
-          # EOL 分支以前只在 push 到 master 时被构建，坏了没人知道：2026-10 就因
-          # 基础镜像自带的 PEAR 读不动 pecl.php.net 的 channel.xml，7.1~7.4 与
-          # 8.1 全部构建失败，而 PR 门禁一直是绿的。
+          # EOL images are included so broken base images fail PR checks, not just releases.
           - php: '8.1'
             dir: 'eol/8.1'
           - php: '8.0'
@@ -165,7 +160,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
-      # 只构建本机架构，验证 Dockerfile 能跑通，不推任何 tag
       - name: Build image
         uses: docker/build-push-action@v7.4.0
         with:
@@ -183,8 +177,8 @@ jobs:
 
           docker run --rm "$image" php -v
 
-          # 先把模块列表完整取到变量：直接接 grep -q 会让 php -m 收到 SIGPIPE，
-          # 导致无规律的 "write /dev/stdout: broken pipe" 误报缺扩展。
+          # Collect modules before grep: piping php -m into `grep -q` sends
+          # SIGPIPE and can cause flaky "broken pipe" failures.
           modules=$(docker run --rm "$image" php -m)
           missing=''
           for ext in $extensions; do
@@ -206,14 +200,12 @@ jobs:
           image=smoke:${{ matrix.php }}
           docker run --rm "$image" composer --version
           docker run --rm "$image" phpcs --version
-          # Laravel Pint 需要 PHP >= 8.2（1.21+ 起），7.x / 8.0 / 8.1 只装了 phpcs。
           if [ "${{ matrix.pint }}" = 'true' ]; then
             docker run --rm "$image" pint --version
           fi
           docker run --rm "$image" node --version
 
-      # 只有 8.3/8.4/8.5 自带 GNU Autotools（供构建期编译 gifsicle 等原生模块，
-      # 见上游 PR #109）；eol/8.2 不在范围内，靠 matrix.autotools 跳过。
+      # GNU Autotools is only bundled in 8.3+ (see upstream PR #109); skipped for eol/8.2.
       - name: Verify GNU Autotools
         if: matrix.autotools
         run: |
@@ -222,8 +214,8 @@ jobs:
           docker run --rm "$image" autoreconf --version
           docker run --rm "$image" automake --version
 
-      # pcov 用于生成覆盖率（比 xdebug 快，见上游 PR #112）。它与 xdebug
-      # 可以共存：默认 xdebug.mode=develop，覆盖率驱动不会被 xdebug 抢占。
+      # pcov generates coverage faster than xdebug (upstream PR #112) and coexists
+      # with it: xdebug.mode defaults to develop, so coverage is not hijacked.
       - name: Verify PCOV
         if: matrix.pcov
         run: |
@@ -234,7 +226,7 @@ jobs:
           printf '%s\n' "$modules" | grep -qx pcov \
             || { echo '::error::pcov 扩展缺失'; exit 1; }
 
-          # 只验「装上了」不够，还要能真正采集到覆盖率数据。
+          # Verify pcov can actually collect coverage, not just that it is installed.
           docker run --rm "$image" php -d pcov.enabled=1 -r '
             pcov\start();
             $x = 1 + 1;
@@ -247,7 +239,6 @@ jobs:
             echo "pcov ok\n";
           '
 
-  # 聚合门禁：分支保护只认这一个 check，避免矩阵 job 改名后保护失效。
   verify:
     name: verify
     if: always()

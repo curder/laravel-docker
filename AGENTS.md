@@ -18,8 +18,8 @@ project rules win when they conflict with global ones).
 | This project | `fix(http): fix cache key collision` |
 
 A PR title becomes a commit subject on `master` after squash merge, so it follows
-the same rule. PR **descriptions**, code comments and documentation are exempt and
-may stay in Chinese.
+the same rule. PR **descriptions** and documentation are exempt and may stay in
+Chinese; code comments must be written in English.
 
 ### Rationale
 
@@ -43,6 +43,12 @@ git commit -m "ci(verify): 把提交语言门禁扩展到 push"
 ```
 
 Talk to the user in Simplified Chinese; write commit messages in English.
+
+## Code comments: English only
+
+- Write code comments in English, not Chinese
+- Add a comment only when it explains non-obvious intent or constraints; delete
+  redundant comments to keep files clean
 
 ## Version matrix
 

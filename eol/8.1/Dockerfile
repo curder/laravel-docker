@@ -27,10 +27,8 @@ RUN apk add --no-cache \
     rsync \
     zlib-dev
 
-# 基础镜像自带的 PEAR (1.10.16) 太旧：pecl.php.net 现在只提供 REST1.0/1.1 的
-# channel.xml，旧客户端解析失败，`pecl channel-update` 报
-# "XML Error: 'Not well-formed (invalid token)'"，接着装 imagick/xdebug 会报
-# "No releases available"。升级到 1.10.18（8.2+ 官方镜像自带该版本）后恢复。
+# Base image PEAR 1.10.16 cannot parse pecl.php.net's channel.xml (REST 1.0/1.1),
+# breaking imagick/xdebug installs. Upgrade to 1.10.18 (bundled in 8.2+).
 RUN curl -fsSL https://pear.php.net/go-pear.phar -o /tmp/go-pear.phar \
     && php /tmp/go-pear.phar -y > /dev/null \
     && rm -f /tmp/go-pear.phar
@@ -56,10 +54,8 @@ RUN chmod +x /usr/local/bin/install-php-extensions && \
 # Add local and global vendor bin to PATH.
 ENV PATH ./vendor/bin:/composer/vendor/bin:/root/.composer/vendor/bin:/usr/local/bin:$PATH
 
-# Install code style tool (phpcs)
-# Laravel Pint 自 1.21 起要求 PHP >= 8.2；且安全公告 GHSA-x3fj-vxgr-g763
-# 覆盖了所有仍兼容 PHP 8.1 的旧版本（<1.30.7），Composer 默认会拒绝安装。
-# 因此 PHP 8.1 只保留 phpcs（与 eol/8.0 保持一致）。
+# Install code style tool (phpcs). Pint requires PHP >= 8.2, and older releases
+# are affected by GHSA-x3fj-vxgr-g763.
 RUN composer global require "squizlabs/php_codesniffer=*"
 
 # Setup working directory
