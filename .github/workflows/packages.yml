@@ -1,16 +1,17 @@
 name: Build and publish packages
 
-# 版本矩阵来自 versions.json（由 sync-php.yml 维护），push 到 master 时发布镜像。
-# 每个 dir 只构建一次，同一次构建直接推送该 dir 的全部 tag（latest / stable / 8.5.11）。
-# 不加 concurrency：一次全量构建要 30+ 分钟，若设置 concurrency group，
-# 队列中的 run 会被后续 push 取代而取消，导致某些版本永远发布不出去。
+# Versions come from versions.json (maintained by sync-php.yml); pushes to master
+# publish images. Each dir is built once and pushes all of its tags
+# (latest / stable / 8.5.11).
+# No concurrency: full builds take 30+ minutes, and a concurrency group would
+# cancel queued runs on later pushes, leaving some versions unpublished.
 
 on:
   push:
     branches:
       - master
-    # 镜像内容只由 Dockerfile 与 versions.json 决定。不加过滤的话，
-    # 改 README、CI 甚至仅重写 commit message 也会触发一次 30+ 分钟的全量重建。
+    # Image contents depend only on Dockerfiles and versions.json; otherwise
+    # README, CI or commit-message-only changes would trigger a 30+ minute rebuild.
     paths:
       - '**/Dockerfile'
       - 'versions.json'
@@ -34,7 +35,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
 
-      # 单个 dir 一个矩阵项，tags 以列表形式传入，避免同 context 重复构建
       - name: Build matrix from versions.json
         id: matrix
         run: |
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
-      # EOL 镜像构建失败不应该取消其他版本发布
+      # Do not cancel other releases when one image (e.g. EOL) fails.
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.versions.outputs.matrix) }}
@@ -87,7 +87,6 @@ jobs:
           username: ${{ secrets.ALIYUN_DOCKER_USERNAME }}
           password: ${{ secrets.ALIYUN_DOCKER_TOKEN }}
 
-      # 把 tags 数组展开成三个 registry 的全部 tag
       - name: Compose image tags
         id: tags
         env:

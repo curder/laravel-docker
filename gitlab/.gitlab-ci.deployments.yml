@@ -69,7 +69,7 @@ codestyle:
   stage: test
   dependencies: []
   script:
-    # helphelpers.php 不是类文件，跳过它
+    # helpers.php is not a class file; skip it
     - >-
       phpcs --standard=PSR12 --extensions=php
       --ignore=app/Support/helpers.php app

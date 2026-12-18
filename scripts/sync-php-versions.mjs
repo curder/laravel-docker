@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * 同步 hub.docker.com/_/php 的最新 patch 版本到本仓库。
+ * Sync the latest PHP patch releases from hub.docker.com/_/php into this repo.
  *
- * 用法:
- *   node scripts/sync-php-versions.mjs            # dry-run，只打印计划
- *   node scripts/sync-php-versions.mjs --write    # 写回 versions.json / Dockerfile / README.md
- *   node scripts/sync-php-versions.mjs --check    # 只做离线一致性校验，不联网（用于 PR 门禁）
+ * Usage:
+ *   node scripts/sync-php-versions.mjs            # dry-run, print plan only
+ *   node scripts/sync-php-versions.mjs --write    # update versions.json, Dockerfiles, README.md
+ *   node scripts/sync-php-versions.mjs --check    # offline consistency check (PR gate)
  *
- * 判定规则:
- *   1. 只认 `8.5.11-alpine` / `8.5.12RC1-alpine` 这类纯 alpine tag（与 Dockerfile 的 FROM 一致）
- *   2. 同一分支取 patch 最大者，正式版优先于 RC（8.5.12 > 8.5.12RC1）
- *   3. 目标 tag 必须真实存在，且包含 amd64 + arm64（packages.yml 会推这两个平台）
- *   4. versions.json 中 `tags` 数组里等于旧版本号的元素替换为新版本号，`latest` / `stable` 等别名永不动
+ * Rules:
+ *   1. Only plain alpine tags like `8.5.11-alpine` / `8.5.12RC1-alpine` (same as Dockerfile FROM)
+ *   2. Highest patch per branch; stable beats RC (8.5.12 > 8.5.12RC1)
+ *   3. Target tag must exist and include amd64 + arm64 (packages.yml publishes both)
+ *   4. In versions.json tags, replace the entry equal to the old version; aliases like latest/stable never change
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,7 +31,7 @@ const ALPINE_SUFFIX = '-alpine';
 const log = (...args) => QUIET || console.log(...args);
 const warn = (msg) => console.warn(`⚠️  ${msg}`);
 
-// ---------------------------------------------------------------- 工具函数
+// ---------------------------------------------------------------- Helpers
 
 function compareRank(a, b) {
   if (a[0] !== b[0]) return a[0] - b[0];
@@ -53,8 +53,8 @@ function renderDockerfile(entry, nextVersion) {
 }
 
 /**
- * 发布 tag 一律小写（如 8.4.27RC1 → 8.4.27rc1），但 Dockerfile 的 FROM
- * 必须用官方原始大小写（php:8.4.27RC1-alpine），否则拉不到镜像。
+ * Published tags are lowercase (8.4.27RC1 -> 8.4.27rc1), while Dockerfile FROM
+ * must keep the official casing (php:8.4.27RC1-alpine) or the pull fails.
  */
 function publishedTag(version) {
   return version.toLowerCase();
@@ -64,9 +64,9 @@ function renderReadme(readme, entry, nextVersion) {
   const from = entry.version;
   let replaced = false;
 
-  // 表格行形如 `| 8.5.11 | 8.5.11 | amd64/arm64 | ✅ Everything |`：
-  // 第一列是发布 tag（小写），第二列是 PHP version（保留官方大小写）。
-  // 只认「第二列 = 旧版本号」的行，避免误伤示例命令里的 tag。
+  // README rows look like `| 8.5.11 | 8.5.11 | amd64/arm64 | ✅ Everything |`:
+  // column 1 is the lowercase published tag, column 2 is the PHP version.
+  // Match only rows whose column 2 equals the old version to avoid touching examples.
   const lines = readme.split('\n').map((line) => {
     if (replaced) return line;
 
@@ -86,7 +86,7 @@ function renderReadme(readme, entry, nextVersion) {
   return lines.join('\n');
 }
 
-/** 保持原有单元格宽度写入新版本号，新版本更长时自动撑宽 */
+/** Pad a cell to its original width; grow it when the new version is longer. */
 function padCell(rawCell, value) {
   const body = ` ${value} `;
   return body.length >= rawCell.length ? body : body + ' '.repeat(rawCell.length - body.length);
@@ -107,29 +107,29 @@ function resolveMode(argv) {
   return 'dry-run';
 }
 
-/** 读取 `--flag value` 形式的参数值，用于把变更清单写机器可读的报告文件 */
+/** Read the value of a `--flag value` argument. */
 function resolveArgValue(argv, flag) {
   const index = argv.indexOf(flag);
   return index === -1 ? null : (argv[index + 1] ?? null);
 }
 
-/** 写出机器可读的变更报告，供 workflow 拼提交信息 / PR 标题（只含真正变化的版本） */
+/** Write a machine-readable change report for workflow commit/PR titles. */
 function writeReport({ changes, unmanaged }) {
   if (!REPORT_PATH) return;
   writeFileSync(REPORT_PATH, `${JSON.stringify({ changes, unmanaged }, null, 2)}\n`);
   log(`📝 变更报告已写入 ${REPORT_PATH}`);
 }
 
-/** 是否带 latest/stable 别名（这两个别名必须指向正式版） */
+/** Whether tags include latest/stable (aliases must point to stable releases). */
 function keepsStableAlias(entry) {
   return entry.tags.some((tag) => tag === 'latest' || tag === 'stable');
 }
 
 /**
- * 决定某个分支要升到哪个版本。
- * - trackRc: true 的分支：任何新版本都跟
- * - trackRc: false 的分支：只跟正式版
- * - 未管理分支：仅在出现正式版时报告，提醒人工新建目录
+ * Pick the target version for a tracked branch.
+ * - trackRc: true  -> follow any new version (including RC)
+ * - trackRc: false -> follow stable releases only
+ * - untracked branch -> report stable releases so a directory can be added manually
  */
 function planForBranch(entry, candidates) {
   if (!entry) {
@@ -137,7 +137,7 @@ function planForBranch(entry, candidates) {
     return stable ? { unmanaged: stable.version } : null;
   }
 
-  // 是否跟随 RC：优先读显式配置，历史上带 latest/stable 别名的分支默认只跟正式版
+  // Prefer explicit trackRc config; branches with a latest/stable alias default to stable.
   const keepsStableAlias = entry.tags.some((tag) => tag === 'latest' || tag === 'stable');
   const trackRc = entry.trackRc ?? !keepsStableAlias;
   const target = candidates.find((candidate) => trackRc || !IS_RC.test(candidate.version));
@@ -167,7 +167,7 @@ async function hub(query, tries = 3) {
 
 const MAX_BRANCH_PAGES = 5;
 
-/** 从一页 tag 结果里解析出纯 alpine 候选版本 */
+/** Parse plain alpine candidate versions from a page of tag results. */
 function parsePlainTags(results) {
   const candidates = [];
   for (const tag of results ?? []) {
@@ -185,11 +185,10 @@ function parsePlainTags(results) {
 }
 
 /**
- * 分页拉取某个 name 过滤下的纯 alpine tag。
- *
- * Docker Hub 的 name 是模糊匹配：`name=8.5.` 会同时返回 fpm/cli/zts 等变体，
- * 一次大版本发布（如 8.6.0）短时间内能产出上百个 tag，把旧 patch 挤出前
- * 100 条。因此默认只取第一页，需要时用 `pages` 继续翻。
+ * Fetch plain alpine tags for a name filter, page by page.
+ * Docker Hub name matching is fuzzy (`name=8.5.` returns fpm/cli/zts too), and
+ * a major release can push older patches past the first 100 results.
+ * Default to the first page; pass `pages` to fetch more when needed.
  */
 async function fetchCandidates(query, { pages = 1, enough } = {}) {
   const found = new Map();
@@ -199,7 +198,7 @@ async function fetchCandidates(query, { pages = 1, enough } = {}) {
     for (const candidate of parsePlainTags(results)) {
       if (!found.has(candidate.version)) found.set(candidate.version, candidate);
     }
-    // 不足一页说明已经到底；候选足够时不再翻旧 patch
+    // Short page means the end; stop early once enough candidates are found.
     if (results.length < 100) break;
     if (enough && enough([...found.values()])) break;
   }
@@ -207,12 +206,12 @@ async function fetchCandidates(query, { pages = 1, enough } = {}) {
 }
 
 /**
- * 按分支收集候选版本，降序排列。
+ * Collect candidates per branch in descending order.
  *
- * 1. 最近窗口（全局 `-alpine` 第一页）：用于发现上游新增分支，新分支首次发版
- *    一定出现在最近推送里。该列表不完整，只用来提醒人工加目录。
- * 2. 已管理分支：按 `8.5.` 前缀单独翻页，避免被大版本发布挤出的旧 tag 漏掉
- *    （2026-11 的 8.5.13 就因此没被发现）。
+ * 1. Recent window (first page of global `-alpine`): discovers new upstream
+ *    branches; its list is incomplete and only used to report untracked branches.
+ * 2. Tracked branches: page through each `8.5.` prefix so patches pushed out
+ *    by a major release are not missed (8.5.13 was missed this way in 2026-11).
  */
 async function latestPerBranch(entries) {
   const branches = new Map();
@@ -231,7 +230,7 @@ async function latestPerBranch(entries) {
       `page_size=100&name=${encodeURIComponent(`${entry.php}.`)}&ordering=last_updated`,
       {
         pages: MAX_BRANCH_PAGES,
-        // 同一分支拿到两个正式版就足以判定最优候选
+        // Two stable candidates are enough to choose the best.
         enough: (list) => list.filter((item) => !IS_RC.test(item.version)).length >= 2,
       },
     );
@@ -242,13 +241,13 @@ async function latestPerBranch(entries) {
     const unique = new Map(candidates.map((candidate) => [candidate.version, candidate]));
     branches.set(
       branch,
-      [...unique.values()].sort((a, b) => compareRank(b.rank, a.rank)), // 降序：最优候选在前
+      [...unique.values()].sort((a, b) => compareRank(b.rank, a.rank)),
     );
   }
   return branches;
 }
 
-/** 精确校验 tag 存在，并返回其支持平台（Docker Hub tag 列表是模糊匹配，必须二次确认） */
+/** Confirm the exact tag exists and return its missing required platforms (list search is fuzzy). */
 async function inspectTag(version) {
   const name = `${version}${ALPINE_SUFFIX}`;
   const data = await hub(`page_size=10&name=${encodeURIComponent(name)}`);
@@ -335,7 +334,7 @@ async function runSync() {
   const plans = [];
   const unmanaged = [];
 
-  // 1) 逐个分支决定是否升版（含上游新增分支的提醒）
+  // 1) Plan upgrades per branch (and report untracked branches).
   for (const [branch, candidates] of branches) {
     const plan = planForBranch(entriesByBranch.get(branch), candidates);
     if (!plan) continue;
@@ -369,7 +368,7 @@ async function runSync() {
     log('✅ 所有分支已是最新');
   }
 
-  // 2) 渲染
+  // 2) Render updates.
   for (const { entry, nextVersion } of plans) {
     const dockerfile = renderDockerfile(entry, nextVersion);
     const nextReadme = renderReadme(readme, entry, nextVersion);
@@ -392,7 +391,7 @@ async function runSync() {
     log(`✅ 已更新 ${plans.map(({ entry, nextVersion }) => `${entry.php} → ${nextVersion}`).join(', ')}`);
   }
 
-  // 2.5) 机器可读报告：只含本轮的变更项
+  // 2.5) Machine-readable report with this run's changes.
   writeReport({
     changes: plans.map(({ entry, from, nextVersion }) => ({
       php: entry.php,
@@ -403,7 +402,7 @@ async function runSync() {
     unmanaged,
   });
 
-  // 3) 输出到 Actions 摘要与警告
+  // 3) Emit Actions summary and warnings.
   const summary = [
     plans.length
       ? `### 已同步\n${plans
@@ -430,7 +429,7 @@ async function runSync() {
   if (!QUIET) console.log(`\n${summary}`);
 }
 
-// ---------------------------------------------------------------- 入口
+// ---------------------------------------------------------------- Entry
 
 try {
   if (MODE === 'check') await runCheck();

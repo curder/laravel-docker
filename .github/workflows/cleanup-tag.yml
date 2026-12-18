@@ -1,10 +1,10 @@
 name: Delete Docker Hub tag
 
-# 手动触发的 tag 清理。发布 tag 已统一小写（见 scripts/sync-php-versions.mjs 的
-# publishedTag），历史上推送过的大写 tag 需要显式删除 —— Docker Hub API 不支持
-# 大小写不敏感，旧 tag 会一直留在仓库里。
+# Manual tag cleanup. Published tags are lowercase (see publishedTag in
+# scripts/sync-php-versions.mjs); legacy uppercase tags must be deleted
+# explicitly because Docker Hub tag names are case-sensitive.
 #
-# 只允许手动触发，且必须输入大写 DELETE 才会执行。删除不可逆。
+# Manual trigger only; typing DELETE is required. Deletion is irreversible.
 
 on:
   workflow_dispatch:
@@ -60,7 +60,8 @@ jobs:
             -d "$payload" \
             | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 
-          # 删除前确认小写版本已存在，避免把一个仍有用户依赖的 tag 删空。
+          # Ensure the lowercase twin exists before deleting, to avoid removing
+          # the only tag users may still depend on.
           lower=$(printf '%s' "$TAG" | tr '[:upper:]' '[:lower:]')
           if [ "$lower" != "$TAG" ]; then
             code=$(curl -s -o /dev/null -w '%{http_code}' \
