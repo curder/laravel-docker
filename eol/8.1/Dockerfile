@@ -56,10 +56,8 @@ RUN chmod +x /usr/local/bin/install-php-extensions && \
 # Add local and global vendor bin to PATH.
 ENV PATH ./vendor/bin:/composer/vendor/bin:/root/.composer/vendor/bin:/usr/local/bin:$PATH
 
-# Install code style tool (phpcs)
-# Laravel Pint 自 1.21 起要求 PHP >= 8.2；且安全公告 GHSA-x3fj-vxgr-g763
-# 覆盖了所有仍兼容 PHP 8.1 的旧版本（<1.30.7），Composer 默认会拒绝安装。
-# 因此 PHP 8.1 只保留 phpcs（与 eol/8.0 保持一致）。
+# Install code style tool (phpcs). Pint requires PHP >= 8.2, and older releases
+# are affected by GHSA-x3fj-vxgr-g763.
 RUN composer global require "squizlabs/php_codesniffer=*"
 
 # Setup working directory

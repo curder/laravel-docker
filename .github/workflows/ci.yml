@@ -206,7 +206,6 @@ jobs:
           image=smoke:${{ matrix.php }}
           docker run --rm "$image" composer --version
           docker run --rm "$image" phpcs --version
-          # Laravel Pint 需要 PHP >= 8.2（1.21+ 起），7.x / 8.0 / 8.1 只装了 phpcs。
           if [ "${{ matrix.pint }}" = 'true' ]; then
             docker run --rm "$image" pint --version
           fi
