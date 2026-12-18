@@ -8,9 +8,9 @@
 
 | Tags   | PHP version | Architecture | Features                                                                                                 |
 |--------|-------------|:-------------|----------------------------------------------------------------------------------------------------------|
-| 8.3.37 | 8.3.37      | amd64/arm64  | ✅ Everything                                                                                            |
-| 8.4.29rc1 | 8.4.29RC1   | amd64/arm64  | ✅ Everything                                                                                            |
-| 8.5.13 | 8.5.13      | amd64/arm64  | ✅ Everything                                                                                            |
+| 8.3.38 | 8.3.38      | amd64/arm64  | ✅ Everything                                                                                            |
+| 8.4.29    | 8.4.29      | amd64/arm64  | ✅ Everything                                                                                            |
+| 8.5.14 | 8.5.14      | amd64/arm64  | ✅ Everything                                                                                            |
 | stable | **8.5**     | amd64/arm64  | 🔗 Aliases the stable version of PHP that supports all features of this docker image.                    |
 | latest | **8.5**     | amd64/arm64  | 🔗 Aliases the latest version of PHP available (even if that version does not support all features yet). |
 
@@ -27,7 +27,7 @@
 | 7.4.33 | 7.4.33      | amd64/arm64  | ✅ Everything |
 | 8.0.30 | 8.0.30      | amd64/arm64  | ✅ Everything |
 | 8.1.34 | 8.1.34      | amd64/arm64  | ✅ Everything |
-| 8.2.36 | 8.2.36      | amd64/arm64  | ✅ Everything |
+| 8.2.37 | 8.2.37      | amd64/arm64  | ✅ Everything |
 
 </details>
 
