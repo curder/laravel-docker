@@ -1,39 +1,39 @@
 [
   {
     "php": "8.5",
-    "version": "8.5.13",
+    "version": "8.5.14",
     "dir": "8.5",
     "tags": [
       "latest",
       "stable",
-      "8.5.13"
+      "8.5.14"
     ],
     "trackRc": false
   },
   {
     "php": "8.4",
-    "version": "8.4.29RC1",
+    "version": "8.4.29",
     "dir": "8.4",
     "tags": [
-      "8.4.29rc1"
+      "8.4.29"
     ],
     "trackRc": true
   },
   {
     "php": "8.3",
-    "version": "8.3.37",
+    "version": "8.3.38",
     "dir": "8.3",
     "tags": [
-      "8.3.37"
+      "8.3.38"
     ],
     "trackRc": true
   },
   {
     "php": "8.2",
-    "version": "8.2.36",
+    "version": "8.2.37",
     "dir": "eol/8.2",
     "tags": [
-      "8.2.36"
+      "8.2.37"
     ],
     "trackRc": true
   },
